@@ -1,0 +1,32 @@
+services:
+  # ---------------------
+  # 🌱 ENTORNO DESARROLLO
+  # ---------------------
+  angular-dev:
+    profiles: ["dev"]
+    container_name: academy-help-dev
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "4200:4200"
+    volumes:
+      - .:/usr/src/app
+      - /usr/src/app/node_modules
+    command: ["ng", "serve", "--host", "0.0.0.0", "--poll=2000"]
+    environment:
+      - NODE_ENV=development
+      - CHOKIDAR_USEPOLLING=true 
+
+  # ---------------------
+  # 🚀 ENTORNO PRODUCCIÓN
+  # ---------------------
+  angular-prod:
+    profiles: ["prod"]
+    container_name: academy-help-prod
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:80"
+    restart: unless-stopped

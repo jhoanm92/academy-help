@@ -1,0 +1,30 @@
+<div class="modal-header">
+  <h5 class="modal-title">Ayuda en línea</h5>
+  <button type="button" class="btn-close" aria-label="Cerrar" (click)="activeModal.dismiss()"></button>
+</div>
+
+<div class="modal-body text-center">
+  <ng-container *ngIf="isLoading; else content">
+    <div class="spinner-border text-primary" role="status">
+      <span class="visually-hidden">Cargando...</span>
+    </div>
+    <p>Generando URL embebida...</p>
+  </ng-container>
+
+  <ng-template #content>
+    <p class="fw-bold">URL generada:</p>
+    <textarea class="form-control mb-3" rows="2" readonly>{{ generatedUrl }}</textarea>
+
+    <iframe *ngIf="safeUrl"
+            [src]="safeUrl"
+            width="100%"
+            height="400"
+            style="border: 1px solid #ccc; border-radius: 8px;">
+    </iframe>
+
+    <div class="mt-3 p-2 bg-light rounded">
+      <h6>Datos desencriptados:</h6>
+      <pre>{{ decryptedData }}</pre>
+    </div>
+  </ng-template>
+</div>
