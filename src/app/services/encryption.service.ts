@@ -4,7 +4,7 @@ import { environment } from '../environments/environment';
 @Injectable({ providedIn: 'root' })
 export class EncryptionService {
   private readonly PASSWORD = environment.encryption.PASSWORD;
-  private readonly IV_HEX = environment.encryption.IV_HEX; // 🔹 Fijo
+  private readonly IV_HEX = environment.encryption.IV_HEX;
   private readonly SALT_HEX = environment.encryption.SALT_HEX;
 
   private hexToBytes(hex: string): Uint8Array {
@@ -16,25 +16,25 @@ export class EncryptionService {
   }
 
   private async deriveKey(): Promise<CryptoKey> {
-    const enc = new TextEncoder();
-    const keyMaterial = await crypto.subtle.importKey(
+    const encoder = new TextEncoder();
+    const salt = this.hexToBytes(this.SALT_HEX);
+
+    const passwordKey = await crypto.subtle.importKey(
       'raw',
-      enc.encode(this.PASSWORD),
-      'PBKDF2',
+      encoder.encode(this.PASSWORD),
+      { name: 'PBKDF2' },
       false,
       ['deriveKey']
     );
-
-    const salt = this.hexToBytes(this.SALT_HEX);
 
     return crypto.subtle.deriveKey(
       {
         name: 'PBKDF2',
         salt,
-        iterations: 999, // ✅ Especificación Alianza
+        iterations: 999,
         hash: 'SHA-512',
       },
-      keyMaterial,
+      passwordKey,
       { name: 'AES-CBC', length: 256 },
       false,
       ['encrypt', 'decrypt']
@@ -42,22 +42,21 @@ export class EncryptionService {
   }
 
   async encryptData(plainText: string): Promise<string> {
-    const iv = this.hexToBytes(this.IV_HEX); // 🔹 IV fijo
+    const iv = this.hexToBytes(this.IV_HEX);
     const key = await this.deriveKey();
 
     const encoded = new TextEncoder().encode(plainText);
     const encrypted = await crypto.subtle.encrypt({ name: 'AES-CBC', iv }, key, encoded);
 
+    // Convertimos ArrayBuffer → Base64 sin usar Buffer
     const encryptedBytes = new Uint8Array(encrypted);
-    const base64Cipher = this.toBase64(encryptedBytes);
-
-    // ✅ Token = IV (32 caracteres hex) + Base64 estándar
-    return this.IV_HEX + base64Cipher;
-  }
-
-  private toBase64(bytes: Uint8Array): string {
     let binary = '';
-    bytes.forEach(b => binary += String.fromCharCode(b));
-    return btoa(binary); // ⚠️ Base64 estándar (no URL-safe)
+    for (let i = 0; i < encryptedBytes.length; i++) {
+      binary += String.fromCharCode(encryptedBytes[i]);
+    }
+    const base64Cipher = btoa(binary);
+
+    // Adjuntar el IV al inicio del cifrado
+    return this.IV_HEX + base64Cipher;
   }
 }
