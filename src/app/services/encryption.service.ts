@@ -7,6 +7,19 @@ export class EncryptionService {
   private readonly IV_HEX = environment.encryption.IV_HEX;
   private readonly SALT_HEX = environment.encryption.SALT_HEX;
 
+  // Obtiene subtleCrypto de manera segura
+  private get subtleCrypto(): SubtleCrypto {
+    const cryptoApi =
+      (typeof window !== 'undefined' && window.crypto) ||
+      (typeof globalThis !== 'undefined' && (globalThis as any).crypto);
+
+    if (!cryptoApi || !cryptoApi.subtle) {
+      throw new Error('Web Crypto API no está disponible en este entorno');
+    }
+
+    return cryptoApi.subtle;
+  }
+
   private hexToBytes(hex: string): Uint8Array {
     const bytes = new Uint8Array(hex.length / 2);
     for (let i = 0; i < bytes.length; i++) {
@@ -19,7 +32,7 @@ export class EncryptionService {
     const encoder = new TextEncoder();
     const salt = this.hexToBytes(this.SALT_HEX);
 
-    const passwordKey = await crypto.subtle.importKey(
+    const passwordKey = await this.subtleCrypto.importKey(
       'raw',
       encoder.encode(this.PASSWORD),
       { name: 'PBKDF2' },
@@ -27,7 +40,7 @@ export class EncryptionService {
       ['deriveKey']
     );
 
-    return crypto.subtle.deriveKey(
+    return this.subtleCrypto.deriveKey(
       {
         name: 'PBKDF2',
         salt,
@@ -46,9 +59,13 @@ export class EncryptionService {
     const key = await this.deriveKey();
 
     const encoded = new TextEncoder().encode(plainText);
-    const encrypted = await crypto.subtle.encrypt({ name: 'AES-CBC', iv }, key, encoded);
+    const encrypted = await this.subtleCrypto.encrypt(
+      { name: 'AES-CBC', iv },
+      key,
+      encoded
+    );
 
-    // Convertimos ArrayBuffer → Base64 sin usar Buffer
+    // ArrayBuffer → Base64
     const encryptedBytes = new Uint8Array(encrypted);
     let binary = '';
     for (let i = 0; i < encryptedBytes.length; i++) {
@@ -56,7 +73,7 @@ export class EncryptionService {
     }
     const base64Cipher = btoa(binary);
 
-    // Adjuntar el IV al inicio del cifrado
+    // Adjuntar IV al inicio del cifrado
     return this.IV_HEX + base64Cipher;
   }
 }

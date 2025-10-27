@@ -1,10 +1,12 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+
 import { EncryptionService } from '../services/encryption.service';
 import { DecryptionService } from '../services/decryption.service';
 import { Person } from '../models/person.model';
+import { environment } from '../environments/environment';
 
 @Component({
   selector: 'app-help-modal',
@@ -16,8 +18,14 @@ import { Person } from '../models/person.model';
 export class HelpModalComponent implements OnInit {
   isLoading = false;
   generatedUrl: string = '';
+  generatedUrlExternal: string = '';
   safeUrl: SafeResourceUrl | null = null;
+  encrypted: string = '';
   decryptedData: string | null = null;
+  currentUrl: string | null = null;
+
+  @ViewChild('iframeRef', { static: false })
+  iframeRef!: ElementRef<HTMLIFrameElement>;
 
   constructor(
     public activeModal: NgbActiveModal,
@@ -27,16 +35,24 @@ export class HelpModalComponent implements OnInit {
   ) {}
 
   async ngOnInit(): Promise<void> {
-    // 👉 Genera la URL automáticamente al abrir el modal
+    // 👉 Genera automáticamente la URL al abrir el modal
     await this.generateUrl();
   }
 
-  private async generateUrl() {
+  /**
+   * Genera la URL cifrada, la desencripta para verificación
+   * y la convierte en una URL segura para el iframe.
+   */
+  private async generateUrl(): Promise<void> {
+    if (typeof window === 'undefined' || !window.crypto?.subtle) {
+      console.error('❌ Web Crypto API no está disponible en este entorno');
+      return;
+    }
+
     try {
       this.isLoading = true;
       this.decryptedData = null;
 
-      // 🔹 Ejemplo de persona JURÍDICA (puedes cambiar NATURAL si lo deseas)
       const person: Person = {
         person_type: 'JURIDICA',
         document_type: 'NIT',
@@ -44,17 +60,17 @@ export class HelpModalComponent implements OnInit {
         user: 'SalaventasEH'
       };
 
-      // 🔹 Estructura que exige Academia Alianza
       const plain = `${person.person_type}|${person.document_type}|${person.document_number}|${person.user ?? ''}`;
 
-      // ✅ 1. Encriptar
+      // 🔐 Cifrar los datos
       const encrypted = await this.encryptionService.encryptData(plain);
 
-      // ✅ 2. Generar URL embebida segura
-      this.generatedUrl = `https://academiaalianza.com.co/content/164/${encrypted}`;
+      this.encrypted = encrypted;
+      // 🌐 Construir la URL final
+      this.generatedUrl = `${environment.iframe.DOMINIO_ACADAMIA}${environment.iframe.CURSE_ID}/${encrypted}`;
       this.safeUrl = this.sanitizer.bypassSecurityTrustResourceUrl(this.generatedUrl);
 
-      // ✅ 3. Desencriptar localmente (para mostrar en panel inferior)
+      // 🔓 Desencriptar para validar
       const decrypted = await this.decryptionService.decryptData(encrypted);
       this.decryptedData = decrypted;
 
@@ -63,6 +79,31 @@ export class HelpModalComponent implements OnInit {
       console.error('❌ Error generando URL:', error);
     } finally {
       this.isLoading = false;
+    }
+  }
+
+  /**
+   * Detecta cuando el iframe ha cargado y trata de obtener la URL interna.
+   * Si hay restricciones CORS, se captura la excepción.
+   */
+  onFrameLoad(): void {
+    try {
+      const iframe = this.iframeRef.nativeElement;
+      const newUrl = iframe.contentWindow?.location.href || null;
+      this.currentUrl = newUrl;
+      console.log('➡️ Nueva URL dentro del iframe:', newUrl);
+    } catch (e) {
+      console.warn('⚠️ No se pudo leer la URL del iframe (CORS):', e);
+    }
+  }
+
+  openInNewTab(): void {
+    this.generatedUrlExternal = `${environment.iframe.DOMINIO_IFRAME}${environment.iframe.CURSE_ID}/${this.encrypted}`;
+    
+    if (this.generatedUrlExternal) {
+      window.open(this.generatedUrlExternal, '_blank', 'noopener,noreferrer');
+    } else {
+      console.warn('⚠️ No hay URL generada para abrir');
     }
   }
 }
